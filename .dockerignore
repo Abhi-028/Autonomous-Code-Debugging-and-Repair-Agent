@@ -1,0 +1,17 @@
+.git
+.gitignore
+.venv
+.env
+.env.*
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.DS_Store
+data/*.parquet
+data/*.db
+data/*.sqlite*
+spark-warehouse
+metastore_db
+derby.log
+*.pdf
