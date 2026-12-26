@@ -1,8 +1,13 @@
 # Autonomous Code Debugging and Repair Agent
 
-An AI-powered autonomous debugging tool that analyzes Python errors, identifies potential root causes, generates targeted code patches, and validates them through automated testing in an isolated Docker environment.
+An AI-powered debugging tool under development that analyzes Python errors, identifies potential root causes, generates targeted code patches, and validates them through automated testing in an isolated Docker environment.
 
 The project combines **Agentic AI and Big Data Analytics (BDA)** to automate software debugging while collecting telemetry to evaluate and improve the repair process.
+
+[Requirements (SRS v3)](Documents/SRS_CDAC_Project_Finalized_v3.pdf) · [How it works](#how-it-works) · [Architecture](#system-architecture) · [Setup](#development-setup) · [Usage](#usage) · [Evaluation](#evaluation-metrics)
+
+> **Implementation status**  
+> The [CLI](src/autonomous_code_debugger/cli.py) supports help and argument parsing. Both commands currently echo their inputs and exit with code 1. The repair loop, Docker execution and telemetry analysis described below are planned.
 
 ## Overview
 
@@ -80,7 +85,7 @@ The system captures the execution exit code, standard output, and standard error
 
 **Step 7 — Self-Correction Loop**
 
-If all tests pass, the repair is considered successful.
+A candidate qualifies for review when it passes the supplied tests. Passing those tests alone cannot establish correctness for untested inputs.
 
 If tests fail, the agent receives the new error information and attempts to generate an improved patch.
 
@@ -128,7 +133,24 @@ This allows the system to evaluate not only whether a bug was fixed, but also ho
 
 ## System Architecture
 
-The project follows a five-layer architecture:
+The planned repair loop keeps candidate changes in a temporary copy until the developer approves a patch.
+
+```mermaid
+flowchart TD
+    A[Source file and tests] --> B[Analyze failure and extract context]
+    B --> C[Propose patch]
+    C --> D{Static checks pass?}
+    D -->|Yes| E{Sandbox tests pass?}
+    D -->|No| F{Attempts left?}
+    E -->|No| F
+    F -->|Yes, with failure details| C
+    F -->|No| G[Report unresolved failure]
+    E -->|Yes| H[Show diff and results for review]
+    H -->|Approved| I[Apply patch]
+    H -->|Declined| J[Keep original file]
+```
+
+The five layers divide responsibilities as follows.
 
 | Layer                   | Components                                 | Responsibility                                                |
 | ----------------------- | ------------------------------------------ | ------------------------------------------------------------- |
@@ -155,16 +177,31 @@ The project follows a five-layer architecture:
 | Telemetry Storage    | Apache Parquet, SQLite |
 | Big Data Processing  | Apache Spark / PySpark |
 
+## Development Setup
+
+The package supports Python 3.11+ and the repository pins Python 3.12. From the repository root, use [uv](https://docs.astral.sh/uv/) to install the locked dependencies and check the CLI.
+
+```bash
+uv sync --locked
+uv run debug-agent --help
+uv run pytest -q
+uv run ruff check src tests
+```
+
+The [smoke tests](tests/test_cli_smoke.py) check the package version and CLI help. They require no model credentials or running Docker daemon.
+
 ## Usage
+
+Use `uv run debug-agent fix --help` and `uv run debug-agent analytics --help` to inspect the current options. The commands below show the intended workflow once the pipelines are implemented.
 
 ### Debug and Repair
 
 Run the debugging agent against a Python file and its associated test suite:
 
 ```bash
-debug-agent fix \
-    --file src/calculator.py \
-    --test tests/test_calc.py \
+uv run debug-agent fix \
+    --file path/to/source.py \
+    --test path/to/test_source.py \
     --max-iters 5
 ```
 
@@ -175,7 +212,7 @@ The agent will analyze the code, generate a patch, validate it, and execute the 
 Generate an analytical report from previously collected debugging telemetry:
 
 ```bash
-debug-agent analytics \
+uv run debug-agent analytics \
     --logs data/telemetry.parquet \
     --report summary
 ```
@@ -184,14 +221,14 @@ debug-agent analytics \
 
 The system will be evaluated using a curated collection of buggy Python programs, including selected QuixBugs and BugsInPy examples, along with custom test cases.
 
-Key evaluation metrics include:
+For each bug, first confirm that the original code fails its test suite. Keep the tests fixed across attempts. Count each reproducible bug once, including unresolved cases in the denominator for both success rates.
 
 | Metric                  | Description                                                                    |
 | ----------------------- | ------------------------------------------------------------------------------ |
 | Pass@1                  | Percentage of bugs successfully fixed on the first attempt                     |
 | Pass@5                  | Percentage of bugs fixed within five attempts                                  |
-| Mean Iterations-to-Fix  | Average number of repair iterations required                                   |
-| Safety Guard Catch Rate | Number of invalid or potentially destructive patches rejected before execution |
+| Mean Iterations-to-Fix  | Average attempts among resolved bugs                                   |
+| Safety Guard Catch Rate | Percentage of known invalid or destructive patches rejected before execution |
 
 The complete hybrid system will also be compared against a Zero-Shot Llama baseline to evaluate the contribution of AST analysis, validation, and iterative repair.
 
@@ -224,6 +261,9 @@ The project draws inspiration from research in Automated Program Repair (APR), p
 
 *Combining intelligent code analysis, execution-guided repair, and data-driven evaluation to make debugging more autonomous and reliable.*
 
-Bantupalli Lakshit Rahul
-Pranav Narwade
-Abhishek Gangwar
+## Contributors
+
+- Bantupalli Lakshit Rahul
+- Pranav Narwade
+- Abhishek Gangwar
+- Saumya Bajpai
